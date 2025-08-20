@@ -1,0 +1,64 @@
+# Deployment: controla o estado desejado dos Pods
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello-node-deploy
+  labels:
+    app: hello-node
+spec:
+  # Estado desejado: 3 réplicas sempre em execução
+  replicas: 3
+  # Seletor para identificar quais Pods este Deployment gerencia
+  selector:
+    matchLabels:
+      app: hello-node
+  # Template define como criar novos Pods
+  template:
+    metadata:
+      labels:
+        app: hello-node  # Labels que conectam Pods ao Service
+    spec:
+      containers:
+      - name: hello-node
+        # Imagem local construída no daemon do Minikube
+        image: hello-node:local
+        # IfNotPresent: usa imagem local se disponível, senão tenta baixar
+        # Alternativa: Never (força uso apenas de imagens locais)
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 3000  # Porta que o container expõe
+        # Probe de prontidão: verifica se Pod está pronto para receber tráfego
+        readinessProbe:
+          httpGet:
+            path: /hello
+            port: 3000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        # Recursos mínimos para ambiente de demonstração
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "100m"
+
+---
+# Service: expõe os Pods para acesso externo via NodePort
+apiVersion: v1
+kind: Service
+metadata:
+  name: hello-node-svc
+  labels:
+    app: hello-node
+spec:
+  # NodePort: torna o serviço acessível externamente através de uma porta no nó
+  type: LoadBalancer #NodePort
+  ports:
+  - port: 3000        # Porta do Service interno no cluster
+    targetPort: 3000  # Porta do container (deve corresponder ao containerPort)
+    nodePort: 30080   # Porta externa no nó (range: 30000-32767)
+    # Se 30080 estiver em uso, remova esta linha para alocação automática
+  # Selector: conecta o Service aos Pods com estas labels
+  selector:
+    app: hello-node  # Deve corresponder às labels dos Pods no Deployment
